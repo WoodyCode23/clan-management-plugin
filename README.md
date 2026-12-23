@@ -31,6 +31,10 @@ enter is the API key your clan admin gives you.
   a Boss of the Week is live, its card opens by itself (close it and it stays closed). Click a name
   in the KC ranking or recent drops to see everything that player got that week, right under that
   list.
+- **Bingo bank check**: in the hour before a clan bingo starts, the bottom of the Events tab shows
+  a Bank check section. With the Bingo Bank Check setting on, opening your bank checks you
+  automatically: it shows Passed, or lists exactly which listed items you are still holding so you
+  can clear them and open your bank again.
 - **Ranks**: check your rank-up requirements (evaluated locally on your client) and request a rank.
   For raid KC requirements, each Chambers of Xeric Challenge Mode, Theatre of Blood Hard Mode and
   Tombs of Amascut Expert clear counts as 1.5 normal clears. A requirement for the hard mode itself
@@ -61,6 +65,7 @@ This is the important part, so it is spelled out in full.
 | **Send screenshots to Discord** *(opt-in)* | a **screenshot** of your drop, personal best, or death, plus an optional caption, plus your RSN | posts to your clan's Discord via the server. Off by default; nothing is captured or sent unless you enable it. You can also black out chat, or just private messages, before a screenshot is sent |
 | **Send death pictures** | nothing extra: it only NARROWS the setting above | on by default, and only has any effect while screenshots are on. Turn it off to keep posting your drops and personal bests while your deaths stay private. With it off, no death screenshot is captured at all |
 | **Rank Requests** | the rank you request and which requirements you meet, plus your RSN | lets an admin review your rank-up. Requirements (skills, diaries, CAs, KC, item possession) are checked **locally on your client**; only the yes/no result is sent, never your bank or item list |
+| **Bingo Bank Check** *(opt-in)* | only in the hour before a clan bingo starts, and only when you open your bank: how many you hold of each item on the clan's bank-check list (in your bank, inventory and worn equipment), plus your RSN | lets the clan confirm you are not starting the bingo with stockpiled items (reward caskets, loot sacks and similar). The list of item names comes from the clan server and is shown in the Events tab. Items not on the list are never sent, and a clean bank sends an empty list. Off by default |
 
 ### Sent once you are connected, with no separate toggle
 
@@ -85,8 +90,10 @@ Notes:
   personal information.
 - **In-game position / party** is read **locally only**, to figure out who is in your raid team for
   PB attribution. Your location is **never sent** to the server.
-- **Bank and item data never leave your client.** Rank requirements that depend on owning an item
-  are checked locally; only the pass/fail result is sent.
+- **Your bank is never uploaded.** Rank requirements that depend on owning an item are checked
+  locally; only the pass/fail result is sent. The one case where item counts are sent is the
+  opt-in **Bingo Bank Check** above, and it sends only the counts of the items on the clan's
+  bank-check list, never anything else you hold.
 - The plugin writes small cache files (whitelist / hiscores / drops, for offline panel display)
   under `~/.runelite/clan-management/`.
 

@@ -81,6 +81,15 @@ public interface ClanManagementConfig extends Config
     )
     default boolean chatConfirmation() { return true; }
 
+    @ConfigItem(
+        keyName = "enableBankCheck",
+        name = "Bingo Bank Check",
+        description = "Off by default. In the hour before a clan bingo starts, when you open your bank the plugin counts only the items on the clan's bank-check list (in your bank, inventory and worn equipment) and sends those counts with your RSN to the clan server. Nothing else about your bank is sent.",
+        section = dataSection,
+        position = 5
+    )
+    default boolean enableBankCheck() { return false; }
+
     // ── Screenshots to Discord ──
 
     @ConfigSection(

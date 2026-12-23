@@ -121,6 +121,9 @@ public class ClanPanel extends PluginPanel
     // build and never read outside it.
     private PlatformApiService.BingoCard renderingBingoCard;
     private String selectedBingoTeamId;
+    private BankCheck currentBankCheck; // bingo bank check for this account; null when no bingo is coming up
+    private String bankCheckError;      // why the last report was not recorded, if it was not
+    private boolean bankCheckEnabled;   // the "Bingo Bank Check" setting
     private String localPlayerNameForBingo; // for "open on your own team" + highlighting your own contributions
     private java.util.function.BiConsumer<String, String> onLoadBingoPlayer; // (eventId, rsn) -> fetch drill-in
     private String expandedBingoRosterRsn; // roster row currently showing its drill-in, or null
@@ -3241,6 +3244,7 @@ public class ClanPanel extends PluginPanel
                 none.setForeground(new Color(100, 100, 100));
                 none.setAlignmentX(Component.LEFT_ALIGNMENT);
                 raidRaceContent.add(none);
+                addBankCheckSection();
                 raidRaceContent.revalidate();
                 raidRaceContent.repaint();
                 return;
@@ -3329,6 +3333,7 @@ public class ClanPanel extends PluginPanel
             };
             addClickListenerDeep(raceHeaderRow, raceToggle); // whole header row toggles, not just the caret
             raidRaceContent.add(raceCard);
+            addBankCheckSection();
 
             raidRaceContent.revalidate();
             raidRaceContent.repaint();
@@ -3418,6 +3423,166 @@ public class ClanPanel extends PluginPanel
         }
 
         return outer;
+    }
+
+    // ── Bingo bank check section (bottom of the Events tab). See BankCheck. ──
+
+    /** New state from a poll. Skips the rebuild when nothing the section shows has changed. */
+    public void updateBankCheck(BankCheck check)
+    {
+        SwingUtilities.invokeLater(() ->
+        {
+            String before = bankCheckViewKey(currentBankCheck);
+            currentBankCheck = check;
+            if (check == null) bankCheckError = null;
+            if (!before.equals(bankCheckViewKey(check))) updateRaidRace(currentRaidRace);
+        });
+    }
+
+    /** The "Bingo Bank Check" setting, so the section can ask for it to be turned on. */
+    public void setBankCheckEnabled(boolean enabled)
+    {
+        SwingUtilities.invokeLater(() ->
+        {
+            if (bankCheckEnabled == enabled) return;
+            bankCheckEnabled = enabled;
+            if (currentBankCheck != null) updateRaidRace(currentRaidRace);
+        });
+    }
+
+    /** Outcome of a report the plugin just sent: the new state, or why it was not recorded. */
+    public void setBankCheckResult(BankCheck check, String error)
+    {
+        SwingUtilities.invokeLater(() ->
+        {
+            if (check != null) currentBankCheck = check;
+            bankCheckError = error;
+            updateRaidRace(currentRaidRace);
+        });
+    }
+
+    private static String bankCheckViewKey(BankCheck c)
+    {
+        if (c == null) return "";
+        return c.eventId + "|" + c.status + "|" + c.source + "|" + c.opensAt + "|" + c.closesAt + "|"
+            + c.rules.size() + "|" + BankCheck.signature(c.found);
+    }
+
+    private void addBankCheckSection()
+    {
+        JPanel section = buildBankCheckSection(currentBankCheck, bankCheckError, java.time.Instant.now(), bankCheckEnabled);
+        if (section != null)
+        {
+            raidRaceContent.add(Box.createVerticalStrut(12));
+            raidRaceContent.add(section);
+        }
+    }
+
+    private static final Color BANK_CHECK_GOOD = new Color(110, 200, 110);
+    private static final Color BANK_CHECK_BAD = new Color(230, 110, 100);
+    private static final int BANK_CHECK_WRAP = 195;
+
+    /** The lines the section shows, top to bottom, as (text, colour). Kept apart from the Swing
+     *  building so the wording for every state can be tested without a panel. */
+    static List<Object[]> bankCheckLines(BankCheck bc, String error, java.time.Instant now, boolean enabled)
+    {
+        List<Object[]> lines = new ArrayList<>();
+        java.time.format.DateTimeFormatter fmt = java.time.format.DateTimeFormatter.ofPattern("EEE MMM d, h:mm a")
+            .withZone(java.time.ZoneId.systemDefault());
+        Color muted = new Color(170, 170, 170);
+        boolean open = bc.isOpen(now);
+        boolean closed = bc.isClosed(now);
+
+        if ("pass".equals(bc.status))
+        {
+            lines.add(new Object[] { "Passed", BANK_CHECK_GOOD });
+            lines.add(new Object[] { "admin".equals(bc.source) ? "Checked by an admin." : "None of the listed items were found.", muted });
+        }
+        else if ("fail".equals(bc.status))
+        {
+            lines.add(new Object[] { "Not passed", BANK_CHECK_BAD });
+            if (bc.found.isEmpty())
+            {
+                lines.add(new Object[] { "An admin marked this check as failed. Speak to an admin.", Color.WHITE });
+            }
+            else
+            {
+                lines.add(new Object[] { "You are holding:", Color.WHITE });
+                for (BankCheck.Found f : bc.found)
+                {
+                    lines.add(new Object[] { f.qty + " x " + f.name, BANK_CHECK_BAD });
+                }
+                lines.add(new Object[] { open
+                    ? (enabled ? "Use or get rid of them, then open your bank again to re-check."
+                        : "Use or get rid of them, turn Bingo Bank Check back on, then open your bank again.")
+                    : "The check has closed. Speak to an admin.", Color.WHITE });
+            }
+        }
+        else if (!enabled && !closed)
+        {
+            lines.add(new Object[] { open ? "The bank check is open." : (bc.opensAt != null ? "Opens " + fmt.format(bc.opensAt) + "." : "Not open yet."), Color.WHITE });
+            lines.add(new Object[] { "To be checked automatically, turn on Bingo Bank Check in this plugin's settings (Data Sharing), then open your bank.", ACCENT_GOLD });
+        }
+        else if (open)
+        {
+            lines.add(new Object[] { "Open your bank now to be checked.", ACCENT_GOLD });
+            if (bc.closesAt != null) lines.add(new Object[] { "Closes " + fmt.format(bc.closesAt) + ".", muted });
+        }
+        else if (closed)
+        {
+            lines.add(new Object[] { "Not checked", BANK_CHECK_BAD });
+            lines.add(new Object[] { "The check closed when the bingo started. Ask an admin to check you by hand.", Color.WHITE });
+        }
+        else
+        {
+            lines.add(new Object[] { bc.opensAt != null ? "Opens " + fmt.format(bc.opensAt) + "." : "Not open yet.", Color.WHITE });
+            lines.add(new Object[] { "Open your bank once it is open and you are checked automatically.", muted });
+        }
+
+        if (error != null && !error.isEmpty())
+        {
+            lines.add(new Object[] { "Not recorded: " + error, BANK_CHECK_BAD });
+        }
+
+        StringBuilder auto = new StringBuilder();
+        StringBuilder byHand = new StringBuilder();
+        for (BankCheck.Rule r : bc.rules)
+        {
+            StringBuilder into = r.manual ? byHand : auto;
+            if (into.length() > 0) into.append(", ");
+            into.append(r.label);
+        }
+        if (auto.length() > 0) lines.add(new Object[] { "You must hold none of: " + auto + ".", muted });
+        if (byHand.length() > 0) lines.add(new Object[] { "Checked by an admin, not by the plugin: " + byHand + ".", muted });
+        lines.add(new Object[] { "Only counts of these items are sent, never the rest of your bank.", muted });
+        return lines;
+    }
+
+    private JPanel buildBankCheckSection(BankCheck bc, String error, java.time.Instant now, boolean enabled)
+    {
+        if (bc == null) return null;
+        // The check is about the start of the bingo. A day in, it is old news and leaves the tab.
+        if (bc.closesAt != null && now.isAfter(bc.closesAt.plus(java.time.Duration.ofHours(24)))) return null;
+        JPanel p = new JPanel();
+        p.setLayout(new BoxLayout(p, BoxLayout.Y_AXIS));
+        p.setBackground(ColorScheme.DARK_GRAY_COLOR);
+        p.setAlignmentX(Component.LEFT_ALIGNMENT);
+        p.setBorder(BorderFactory.createCompoundBorder(
+            BorderFactory.createMatteBorder(1, 0, 0, 0, new Color(70, 70, 70)),
+            BorderFactory.createEmptyBorder(8, 0, 4, 0)));
+        p.add(clogTitle("Bank check", ACCENT_GOLD, 13f));
+        p.add(Box.createVerticalStrut(4));
+        boolean first = true;
+        for (Object[] line : bankCheckLines(bc, error, now, enabled))
+        {
+            JLabel l = bingoWrapLabel((String) line[0], BANK_CHECK_WRAP,
+                first ? READABLE_FONT.deriveFont(Font.BOLD, 13f) : READABLE_FONT_SMALL, (Color) line[1]);
+            l.setAlignmentX(Component.LEFT_ALIGNMENT);
+            p.add(l);
+            p.add(Box.createVerticalStrut(first ? 4 : 2));
+            first = false;
+        }
+        return p;
     }
 
     private boolean bingoTeamExists(PlatformApiService.BingoCard card, String teamId)

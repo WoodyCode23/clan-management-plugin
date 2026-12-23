@@ -1167,6 +1167,7 @@ public class ClanManagementPlugin extends Plugin
             rankOwnedCache.clear();   // don't carry one account's items to the next login
             rankOwnedIds.clear();
             rankBankRefreshed = false; // next login's first bank open refreshes ranks again
+            lastBankCheckReport = null; // the next account's bank is a different bank
         }
         // Only a real logout (login screen) re-arms the diary/quest sync; a world hop must not.
         if (event.getGameState() == GameState.LOGIN_SCREEN)
@@ -3414,6 +3415,90 @@ public class ClanManagementPlugin extends Plugin
         });
     }
 
+    // ── Bingo bank check (see BankCheck) ──────────────────────────────────────────────────────
+    // The server says when the check is open and which item names to look for. When the member
+    // opens their bank while it is open, the listed items in bank + inventory + worn are counted
+    // and only those counts are sent. One bank visit is one report: the same result is not re-sent.
+    private volatile BankCheck bankCheck;
+    private volatile String lastBankCheckReport;
+    private volatile long bankCheckFailedAtMs;
+    private static final long BANK_CHECK_RETRY_MS = 60_000;
+
+    /** Client thread. Load the check for the running bingo (off-thread), or clear it when none. */
+    private void refreshBankCheck(PlatformApiService.BingoCard card, String localName)
+    {
+        panel.setBankCheckEnabled(config.enableBankCheck());
+        if (card == null || card.event == null || card.event.id == null || "ended".equals(card.event.status) || localName == null)
+        {
+            if (bankCheck != null)
+            {
+                bankCheck = null;
+                panel.updateBankCheck(null);
+            }
+            return;
+        }
+        final String eventId = card.event.id;
+        executor.submit(() ->
+        {
+            BankCheck fetched = platformApiService.fetchBankCheck(getPlatformUrl(), getPlatformKey(), getPlatformSlug(), eventId, localName);
+            if (fetched == null) return; // keep what we have (a server without the feature has no check)
+            bankCheck = fetched;
+            panel.updateBankCheck(fetched);
+        });
+    }
+
+    /** Client thread, on a bank container event: the bank is open, so its contents are readable. */
+    private void maybeRunBankCheck()
+    {
+        BankCheck bc = bankCheck;
+        if (!config.enableBankCheck()) return; // opt-in: nothing is read or sent with the setting off
+        if (bc == null || !bc.isOpen(java.time.Instant.now()) || !isPlatformConfigured()) return;
+        if (client.getLocalPlayer() == null || client.getLocalPlayer().getName() == null) return;
+        if (client.getItemContainer(InventoryID.BANK) == null) return;
+        final String rsn = client.getLocalPlayer().getName();
+
+        Map<String, BankCheck.Found> found = BankCheck.newTally();
+        for (int containerId : new int[] { InventoryID.BANK, InventoryID.INV, InventoryID.WORN })
+        {
+            ItemContainer c = client.getItemContainer(containerId);
+            if (c == null) continue;
+            for (Item it : c.getItems())
+            {
+                if (it == null || it.getId() <= 0 || it.getQuantity() <= 0) continue;
+                try
+                {
+                    net.runelite.api.ItemComposition comp = itemManager.getItemComposition(it.getId());
+                    if (comp.getPlaceholderTemplateId() != -1) continue; // a bank placeholder is not the item
+                    bc.tally(found, comp.getName(), it.getId(), it.getQuantity());
+                }
+                catch (Exception ignored) { /* skip an unresolvable item */ }
+            }
+        }
+
+        String signature = bc.eventId + "|" + rsn + "|" + BankCheck.signature(found.values());
+        boolean retryDue = bankCheckFailedAtMs > 0 && System.currentTimeMillis() - bankCheckFailedAtMs > BANK_CHECK_RETRY_MS;
+        if (signature.equals(lastBankCheckReport) && !retryDue) return;
+        lastBankCheckReport = signature;
+        bankCheckFailedAtMs = 0;
+
+        final java.util.List<BankCheck.Found> report = new java.util.ArrayList<>(found.values());
+        executor.submit(() ->
+        {
+            PlatformApiService.BankCheckReport r = platformApiService.submitBankCheck(
+                getPlatformUrl(), getPlatformKey(), getPlatformSlug(), bc, rsn, report);
+            if (r.check != null)
+            {
+                bankCheck = r.check;
+                panel.setBankCheckResult(r.check, null);
+            }
+            else
+            {
+                bankCheckFailedAtMs = System.currentTimeMillis(); // same result may be re-sent after a minute
+                panel.setBankCheckResult(null, r.error);
+            }
+        });
+    }
+
     // The first bank open each session is the one container event worth a re-render: the bank
     // flooding the item cache is the big accuracy jump for item requirements.
     private boolean rankBankRefreshed = false;
@@ -3429,6 +3514,7 @@ public class ClanManagementPlugin extends Plugin
         // constantly during play and rebuilding the tab per event made it flicker. The cache
         // above always stays fresh; the tab re-renders on: tab open, the manual ↻ button,
         // first bank open of the session, or a new collection-log unlock.
+        if (id == InventoryID.BANK) maybeRunBankCheck();
         if (id == InventoryID.BANK && !rankBankRefreshed)
         {
             rankBankRefreshed = true;
@@ -3985,6 +4071,7 @@ public class ClanManagementPlugin extends Plugin
             {
                 String localName = client.getLocalPlayer() != null ? client.getLocalPlayer().getName() : null;
                 panel.updateBingo(card, localName);
+                refreshBankCheck(card, localName);
             });
         }
         catch (Exception ex)

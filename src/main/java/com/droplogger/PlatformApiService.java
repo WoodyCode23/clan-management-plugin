@@ -2131,6 +2131,52 @@ public class PlatformApiService
         return parseBingoPlayer(getSync(url, apiKey));
     }
 
+    // ── Bingo bank check (GET/POST /clans/:slug/bingo/:id/bank-check). See BankCheck. ──
+
+    /** The check's window, the item list and this account's own result. Off the client thread;
+     *  null on any failure (including a server that does not have the feature yet). */
+    public BankCheck fetchBankCheck(String baseUrl, String apiKey, String clanSlug, String eventId, String rsn)
+    {
+        String url = baseUrl + "/clans/" + clanSlug + "/bingo/" + encodePath(eventId) + "/bank-check?rsn=" + encodePath(rsn);
+        return BankCheck.parse(eventId, getSync(url, apiKey), null);
+    }
+
+    /** What came of a report: the new state, or the server's reason it was not recorded. */
+    public static class BankCheckReport
+    {
+        public final BankCheck check;
+        public final String error;
+        BankCheckReport(BankCheck check, String error) { this.check = check; this.error = error; }
+    }
+
+    /** Report the listed items found (an empty list is a clean bank). Off the client thread. */
+    public BankCheckReport submitBankCheck(String baseUrl, String apiKey, String clanSlug, BankCheck current,
+                                           String rsn, java.util.Collection<BankCheck.Found> found)
+    {
+        Request request = new Request.Builder()
+            .url(baseUrl + "/clans/" + clanSlug + "/bingo/" + encodePath(current.eventId) + "/bank-check")
+            .header("Authorization", "Bearer " + apiKey)
+            .post(RequestBody.create(JSON, gson.toJson(BankCheck.reportBody(rsn, found))))
+            .build();
+        try (Response response = httpClient.newCall(request).execute())
+        {
+            checkAuth(response.code());
+            JsonObject o = response.body() != null ? gson.fromJson(response.body().string(), JsonObject.class) : null;
+            if (!response.isSuccessful())
+            {
+                String error = o != null ? jsonStr(o, "error") : null;
+                return new BankCheckReport(null, error != null ? error : "The server did not accept the check.");
+            }
+            BankCheck parsed = BankCheck.parse(current.eventId, o, current);
+            return parsed != null ? new BankCheckReport(parsed, null) : new BankCheckReport(null, "Could not read the server's answer.");
+        }
+        catch (Exception e)
+        {
+            log.debug("Bank check report failed", e);
+            return new BankCheckReport(null, "Could not reach the server.");
+        }
+    }
+
     /** One row in the unified Events Center schedule (any event type). */
     public static class ScheduleEntry
     {
