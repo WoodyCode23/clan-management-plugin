@@ -607,7 +607,7 @@ public final class RankSystem
      *  Mirrors the RankExport serializer. Throws on malformed input; caller falls back to default. */
     public static List<Rank> parseRanks(String json)
     {
-        JsonElement root = new JsonParser().parse(json);
+        JsonElement root = Html.defang(new JsonParser().parse(json));
         JsonArray arr = root.isJsonObject() ? root.getAsJsonObject().getAsJsonArray("ranks") : root.getAsJsonArray();
         List<Rank> out = new ArrayList<>();
         for (JsonElement re : arr)

@@ -2310,7 +2310,11 @@ public class ClanManagementPlugin extends Plugin
      */
     private void withScreenshot(boolean capture, java.util.function.Consumer<String> callback)
     {
-        if (!capture || drawManager == null)
+        // The one gate every screenshot passes through. With "Send screenshots to Discord" off, no
+        // frame is captured and none leaves the client, whichever feature asked for one. (Drops and
+        // personal bests used to capture and upload regardless and leave it to the server to drop
+        // the picture.)
+        if (!capture || drawManager == null || config == null || !config.sendScreenshotsToDiscord())
         {
             executor.submit(() -> callback.accept(null));
             return;
@@ -4627,7 +4631,7 @@ public class ClanManagementPlugin extends Plugin
 
             String json = new String(
                 java.nio.file.Files.readAllBytes(cacheFile.toPath()), java.nio.charset.StandardCharsets.UTF_8);
-            com.google.gson.JsonObject root = new com.google.gson.JsonParser().parse(json).getAsJsonObject();
+            com.google.gson.JsonObject root = Html.defang(new com.google.gson.JsonParser().parse(json).getAsJsonObject());
 
             if (root.has("whitelist"))
             {
@@ -4713,7 +4717,7 @@ public class ClanManagementPlugin extends Plugin
             Type type = new TypeToken<LinkedHashMap<String, List<Map<String, Object>>>>(){}.getType();
             try (FileReader reader = new FileReader(cacheFile))
             {
-                Map<String, List<Map<String, Object>>> raw = gson.fromJson(reader, type);
+                Map<String, List<Map<String, Object>>> raw = Html.defangTree(gson.<Map<String, List<Map<String, Object>>>>fromJson(reader, type));
                 if (raw == null) return;
 
                 for (Map.Entry<String, List<Map<String, Object>>> entry : raw.entrySet())
@@ -4776,7 +4780,7 @@ public class ClanManagementPlugin extends Plugin
             Type type = new TypeToken<LinkedHashMap<String, Object>>(){}.getType();
             try (FileReader reader = new FileReader(cacheFile))
             {
-                Map<String, Object> cache = gson.fromJson(reader, type);
+                Map<String, Object> cache = Html.defangTree(gson.<Map<String, Object>>fromJson(reader, type));
                 if (cache == null) return;
 
                 if (cache.containsKey("leaderboard"))

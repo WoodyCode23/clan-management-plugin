@@ -66,7 +66,7 @@ public class AdminService
                 String detail = null;
                 try
                 {
-                    JsonObject err = gson.fromJson(response.body() != null ? response.body().string() : null, JsonObject.class);
+                    JsonObject err = Html.defang(gson.fromJson(response.body() != null ? response.body().string() : null, JsonObject.class));
                     if (err != null && err.has("error")) detail = err.get("error").getAsString();
                 }
                 catch (Exception ignored) { }
@@ -90,7 +90,7 @@ public class AdminService
             {
                 throw new IOException("Platform API returned status: " + response.code());
             }
-            JsonObject root = gson.fromJson(response.body().string(), JsonObject.class);
+            JsonObject root = Html.defang(gson.fromJson(response.body().string(), JsonObject.class));
             java.util.List<JsonObject> out = new java.util.ArrayList<>();
             if (root != null && root.has("events"))
             {

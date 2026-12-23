@@ -83,7 +83,7 @@ public class BoardDataService
             {
                 throw new IOException(path + " returned status " + response.code());
             }
-            JsonElement el = new JsonParser().parse(response.body().string());
+            JsonElement el = Html.defang(new JsonParser().parse(response.body().string()));
             return el.isJsonObject() ? el.getAsJsonObject() : null;
         }
     }

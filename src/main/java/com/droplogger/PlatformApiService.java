@@ -255,7 +255,7 @@ public class PlatformApiService
         {
             checkAuth(response.code());
             if (!response.isSuccessful() || response.body() == null) return 0;
-            JsonObject root = gson.fromJson(response.body().string(), JsonObject.class);
+            JsonObject root = Html.defang(gson.fromJson(response.body().string(), JsonObject.class));
             return root != null && root.has("clanRank") && !root.get("clanRank").isJsonNull()
                 ? root.get("clanRank").getAsInt() : 0;
         }
@@ -316,7 +316,7 @@ public class PlatformApiService
             try (Response response = httpClient.newCall(request).execute())
             {
                 if (!response.isSuccessful() || response.body() == null) return 0;
-                JsonObject root = gson.fromJson(response.body().string(), JsonObject.class);
+                JsonObject root = Html.defang(gson.fromJson(response.body().string(), JsonObject.class));
                 if (root == null || !root.has("entries")) return 0;
                 JsonArray entries = root.getAsJsonArray("entries");
                 if (entries.size() == 0) return 0;
@@ -482,7 +482,7 @@ public class PlatformApiService
             {
                 checkAuth(response.code());
                 if (!response.isSuccessful() || response.body() == null) return null;
-                return gson.fromJson(response.body().string(), JsonObject.class);
+                return Html.defang(gson.fromJson(response.body().string(), JsonObject.class));
             }
         }
         catch (Exception e)
@@ -716,7 +716,7 @@ public class PlatformApiService
         try (Response response = httpClient.newCall(request).execute())
         {
             if (!response.isSuccessful() || response.body() == null) return entries;
-            JsonObject root = gson.fromJson(response.body().string(), JsonObject.class);
+            JsonObject root = Html.defang(gson.fromJson(response.body().string(), JsonObject.class));
             if (root == null || !root.has("entries")) return entries;
             for (JsonElement el : root.getAsJsonArray("entries"))
             {
@@ -755,7 +755,7 @@ public class PlatformApiService
         {
             checkAuth(response.code());
             if (!response.isSuccessful() || response.body() == null) return entries;
-            JsonObject root = gson.fromJson(response.body().string(), JsonObject.class);
+            JsonObject root = Html.defang(gson.fromJson(response.body().string(), JsonObject.class));
             if (root == null || !root.has("entries")) return entries;
             for (JsonElement el : root.getAsJsonArray("entries"))
             {
@@ -813,7 +813,7 @@ public class PlatformApiService
         try (Response response = httpClient.newCall(request).execute())
         {
             if (!response.isSuccessful() || response.body() == null) return out;
-            JsonObject root = gson.fromJson(response.body().string(), JsonObject.class);
+            JsonObject root = Html.defang(gson.fromJson(response.body().string(), JsonObject.class));
             if (root == null || !root.has("activity")) return out;
             for (JsonElement el : root.getAsJsonArray("activity"))
             {
@@ -842,7 +842,7 @@ public class PlatformApiService
         try (Response response = httpClient.newCall(request).execute())
         {
             if (!response.isSuccessful() || response.body() == null) return out;
-            JsonObject root = gson.fromJson(response.body().string(), JsonObject.class);
+            JsonObject root = Html.defang(gson.fromJson(response.body().string(), JsonObject.class));
             if (root == null || !root.has("leaderboard")) return out;
             int rank = 1;
             for (JsonElement el : root.getAsJsonArray("leaderboard"))
@@ -894,7 +894,7 @@ public class PlatformApiService
     public void triggerSnapshot(String baseUrl, String apiKey, String clanSlug, String rsn)
     {
         JsonObject payload = new JsonObject();
-        postAsync(baseUrl + "/clans/" + clanSlug + "/players/" + rsn + "/snapshot-trigger",
+        postAsync(baseUrl + "/clans/" + clanSlug + "/players/" + encodePath(rsn) + "/snapshot-trigger",
                   apiKey, payload, "Snapshot trigger");
     }
 
@@ -1030,7 +1030,7 @@ public class PlatformApiService
         {
             checkAuth(response.code());
             if (!response.isSuccessful() || response.body() == null) return null;
-            return gson.fromJson(response.body().string(), JsonObject.class);
+            return Html.defang(gson.fromJson(response.body().string(), JsonObject.class));
         }
         catch (Exception e)
         {
@@ -2161,7 +2161,7 @@ public class PlatformApiService
         try (Response response = httpClient.newCall(request).execute())
         {
             checkAuth(response.code());
-            JsonObject o = response.body() != null ? gson.fromJson(response.body().string(), JsonObject.class) : null;
+            JsonObject o = response.body() != null ? Html.defang(gson.fromJson(response.body().string(), JsonObject.class)) : null;
             if (!response.isSuccessful())
             {
                 String error = o != null ? jsonStr(o, "error") : null;
@@ -2320,7 +2320,7 @@ public class PlatformApiService
         {
             checkAuth(response.code());
             if (!response.isSuccessful() || response.body() == null) return "failed";
-            JsonObject o = gson.fromJson(response.body().string(), JsonObject.class);
+            JsonObject o = Html.defang(gson.fromJson(response.body().string(), JsonObject.class));
             String result = jsonStr(o, "result");
             return result != null ? result : "failed";
         }
@@ -2582,7 +2582,7 @@ public class PlatformApiService
                 log.error("Draft signup failed with status: {}", response.code());
                 return new SignupResult("error");
             }
-            JsonObject root = gson.fromJson(response.body().string(), JsonObject.class);
+            JsonObject root = Html.defang(gson.fromJson(response.body().string(), JsonObject.class));
             String status = root != null ? jsonStr(root, "status") : null;
             return new SignupResult(status != null ? status : "error");
         }
